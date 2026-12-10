@@ -69,7 +69,9 @@ def _sanitize_title(title: str) -> str:
     return cleaned[: _MAX_TITLE_LEN - 1].rstrip() + "…"
 
 
-def search(query: str, api_key: str, count: int = 2, timeout: float = 5.0) -> list[SearchResult]:
+def search(
+    query: str, api_key: str, count: int = 2, timeout: float = 5.0, goggles: str | None = None
+) -> list[SearchResult]:
     """Query Brave web search and return up to ``count`` results.
 
     Args:
@@ -77,6 +79,9 @@ def search(query: str, api_key: str, count: int = 2, timeout: float = 5.0) -> li
         api_key: Brave API key (sent via ``X-Subscription-Token``).
         count: Maximum results to request and return.
         timeout: Per-request timeout in seconds.
+        goggles: A Brave Goggles URL or inline rules definition. The parameter
+            is omitted entirely when falsy/None, keeping requests byte-identical
+            to the pre-goggles client.
 
     Returns:
         Zero or more ``SearchResult`` objects (title + url), up to ``count``.
@@ -87,6 +92,8 @@ def search(query: str, api_key: str, count: int = 2, timeout: float = 5.0) -> li
     """
     headers = {**_HEADERS, "X-Subscription-Token": api_key}
     params = {"q": query, "count": count}
+    if goggles:
+        params["goggles"] = goggles
 
     try:
         resp = requests.get(_BRAVE_ENDPOINT, headers=headers, params=params, timeout=timeout)

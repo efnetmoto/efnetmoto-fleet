@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 import requests
@@ -75,6 +76,27 @@ def test_query_and_count_params_sent_to_brave(two_results):
     request_url = responses_lib.calls[0].request.url
     assert "q=" in request_url
     assert "count=2" in request_url
+
+
+@responses_lib.activate
+def test_goggles_param_sent_when_provided(two_results):
+    rules = "! name: No Pinterest\n$discard,site=pinterest.com"
+    responses_lib.add(responses_lib.GET, _BRAVE_URL, json=two_results, status=200)
+    search("rust", "test-key", goggles=rules)
+    query = parse_qs(urlparse(responses_lib.calls[0].request.url).query)
+    assert query["goggles"] == [rules]
+
+
+@pytest.mark.parametrize("goggles", [None, ""], ids=["none", "empty"])
+@responses_lib.activate
+def test_goggles_param_omitted_when_falsy(two_results, goggles):
+    """A falsy goggles value must leave the request byte-identical to the
+    pre-goggles client (no ``goggles`` in the query string).
+    """
+    responses_lib.add(responses_lib.GET, _BRAVE_URL, json=two_results, status=200)
+    search("rust", "test-key", goggles=goggles)
+    query = parse_qs(urlparse(responses_lib.calls[0].request.url).query)
+    assert "goggles" not in query
 
 
 @responses_lib.activate
