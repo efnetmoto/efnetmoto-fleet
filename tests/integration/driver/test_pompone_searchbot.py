@@ -5,6 +5,11 @@ The url-shortener runs for real, so the short URL in a reply is genuine. The wor
 uses its own nick so the per-nick search cooldown (5s by default) doesn't make
 adjacent tests interfere. ``!g`` is bound for any user, so the nick needn't be
 registered.
+
+The api-stub refuses brave requests without a ``goggles`` param, so a passing
+search test also proves the env-var → file → request wiring: a dropped
+BRAVE_GOGGLES or an unreadable goggle file surfaces as "Search temporarily
+unavailable." instead.
 """
 
 from __future__ import annotations

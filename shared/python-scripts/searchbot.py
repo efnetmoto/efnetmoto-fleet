@@ -65,6 +65,30 @@ _PER_USER_COOLDOWN = _env_float("PER_USER_COOLDOWN_SECONDS", 5.0)
 _CHANNEL_COOLDOWN = _env_float("CHANNEL_COOLDOWN_SECONDS", 1.0)
 _MAX_QUERY_LENGTH = _env_int("MAX_QUERY_LENGTH", 256)
 
+
+def _resolve_goggles(value: str | None) -> str | None:
+    """Resolve the BRAVE_GOGGLES value to what goes on the wire.
+
+    None/empty disables the goggle. A value naming an existing file is read
+    and sent as inline rules; anything else (a hosted URL or inline rules) is
+    passed through untouched. File reads fail loudly at load (eggdrop logs the
+    pysource error) rather than shipping a no-op or truncated goggle.
+    """
+    if not value:
+        return None
+    if os.path.isfile(value):
+        try:
+            rules = open(value, encoding="utf-8").read()
+        except OSError as e:
+            raise RuntimeError(f"Cannot read goggle file {value}: {e}")
+        if not rules.strip():
+            raise RuntimeError(f"Goggle file is empty: {value}")
+        return rules
+    return value
+
+
+_BRAVE_GOGGLES = _resolve_goggles(os.environ.get("BRAVE_GOGGLES"))
+
 _cache = cache.SearchCache(_CACHE_TTL, _CACHE_MAX_ENTRIES)
 _rate_limiter = ratelimit.RateLimiter(_PER_USER_COOLDOWN, _CHANNEL_COOLDOWN)
 
@@ -143,7 +167,11 @@ def _handle_search_impl(nick: str, text: str, reply_target: str, prefix: str) ->
 
         try:
             results = brave.search(
-                query, _BRAVE_API_KEY, count=_RESULT_COUNT, timeout=_SEARCH_TIMEOUT
+                query,
+                _BRAVE_API_KEY,
+                count=_RESULT_COUNT,
+                timeout=_SEARCH_TIMEOUT,
+                goggles=_BRAVE_GOGGLES,
             )
         except BraveError as e:
             putlog(f"searchbot: brave error for {query!r}: {e}")

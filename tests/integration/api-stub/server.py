@@ -4,8 +4,13 @@ Serves the fixtures under ``shared/python-scripts/tests/``, so a fixture change
 affects both the unit tests and the integration tests.
 
 The brave route selects a fixture by a marker in the query so the pytest driver
-controls the result count (``...zero...`` / ``...one...`` / default two). The
-weather routes ignore the query and always return their single fixture — the
+controls the result count (``...zero...`` / ``...one...`` / default two). It also
+requires the ``goggles`` parameter: the search client passes one through on every
+search (which one is the deployment's configuration, not this stub's concern), so
+a missing param means that wiring broke — env var dropped or goggle file
+unreadable — and the driver's search tests fail with "Search temporarily
+unavailable." instead of silently asserting on unfiltered results.
+The weather routes ignore the query and always return their single fixture — the
 driver asserts the bot's formatted reply, which is derived from the fixture.
 """
 
@@ -23,7 +28,13 @@ WEATHER = FIXTURES / "weather"
 PORT = int(os.environ.get("PORT", "8080"))
 
 
-def _brave_fixture(q: str) -> Path:
+class _GoggleMissing(Exception):
+    """Raised when the brave search route is hit without a ``goggles`` param."""
+
+
+def _brave_fixture(q: str, goggles: str | None) -> Path:
+    if not goggles:
+        raise _GoggleMissing
     ql = (q or "").lower()
     if "zero" in ql or "none" in ql:
         return SEARCHBOT / "brave_zero_results.json"
@@ -34,9 +45,9 @@ def _brave_fixture(q: str) -> Path:
 
 ROUTES: dict[str, object] = {
     "/res/v1/web/search": _brave_fixture,
-    "/v1/current.json": lambda _q: WEATHER / "weatherapi_current.json",
-    "/v1/forecast.json": lambda _q: WEATHER / "weatherapi_forecast.json",
-    "/api/data/metar": lambda _q: WEATHER / "avwx_metar.json",
+    "/v1/current.json": lambda _q, _g: WEATHER / "weatherapi_current.json",
+    "/v1/forecast.json": lambda _q, _g: WEATHER / "weatherapi_forecast.json",
+    "/api/data/metar": lambda _q, _g: WEATHER / "avwx_metar.json",
 }
 
 
@@ -58,7 +69,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": f"no stub route for {parsed.path}"})
             return
         q = (parse_qs(parsed.query).get("q") or [""])[0]
-        fixture: Path = resolver(q)  # type: ignore[operator]
+        goggles = (parse_qs(parsed.query).get("goggles") or [None])[0]
+        try:
+            fixture = resolver(q, goggles)  # type: ignore[operator]
+        except _GoggleMissing:
+            self._send_json(500, {"error": "goggles parameter required"})
+            return
         if not fixture.is_file():
             self._send_json(404, {"error": f"fixture missing: {fixture}"})
             return
