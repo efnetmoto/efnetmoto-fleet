@@ -94,7 +94,12 @@ def test_daily_backup_cron(bot):
 def test_pompone_pisg_artifacts():
     for name in ("pisg.cfg", "footer.txt"):
         assert (ROOT / "bots/Pompone/pisg-config" / name).is_file(), name
-    assert "Annual stats rotation" in _crontab()
+    cron = _crontab()
+    assert "Annual stats rotation" in cron
+    # Fires after the bot's midnight rollover so the archive year's final log
+    # is closed before rotation deletes it (01:00 Pacific on a UTC host).
+    assert "0 9 1 1 *" in cron
+    assert "rotate-pompone-pisg.yml" in cron
 
 
 @bot_param

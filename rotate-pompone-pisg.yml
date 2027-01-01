@@ -10,7 +10,7 @@
 
   vars:
     bot_dir: "bots/Pompone"
-    log_dir: "{{ bot_dir }}/logs/channel"
+    log_dir: "{{ bot_dir }}/logs/channels"
     html_dir: "{{ bot_dir }}/html"
     cache_dir: "{{ bot_dir }}/pisg-cache"
 
@@ -34,6 +34,16 @@
       ansible.builtin.debug:
         msg: "Starting PISG rotation for year {{ last_year }}"
 
+    - name: Check if channel logs directory exists
+      ansible.builtin.stat:
+        path: "{{ log_dir }}"
+      register: log_dir_stat
+
+    - name: Fail if no logs directory
+      ansible.builtin.fail:
+        msg: "Channel logs directory not found at {{ log_dir }}"
+      when: not log_dir_stat.stat.exists
+
     - name: Check if last year HTML archive exists
       ansible.builtin.stat:
         path: "{{ html_dir }}/{{ last_year }}"
@@ -44,6 +54,15 @@
         paths: "{{ log_dir }}"
         patterns: "*.{{ last_year }}*"
       register: last_year_logs
+
+    # A current-year log file only appears after eggdrop's midnight rollover
+    # closes the archive year's final day; archiving sooner would delete a
+    # log the bot is still writing.
+    - name: Find current year log files
+      ansible.builtin.find:
+        paths: "{{ log_dir }}"
+        patterns: "*.{{ current_year }}*"
+      register: current_year_logs
 
     - name: Find current HTML and PNG files (excluding year directories and README)
       ansible.builtin.find:
@@ -62,14 +81,26 @@
 
     - name: Purge last year's cache files
       ansible.builtin.file:
-        path: "{{ cache_dir }}"
+        path: "{{ item.path }}"
         state: absent
       loop: "{{ last_year_cache.files }}"
+
+    - name: Report archive year not yet complete
+      ansible.builtin.debug:
+        msg: >-
+          Found {{ last_year_logs.matched }} log file(s) for {{ last_year }} but
+          no {{ current_year }} log file yet; the final day of {{ last_year }} is
+          still open in the bot's timezone, so rotation is deferred to a later
+          run.
+      when:
+        - last_year_logs.matched > 0
+        - current_year_logs.matched == 0
 
     - name: Archive last year's logs and stats
       when:
         - not last_year_html.stat.exists
         - last_year_logs.matched > 0
+        - current_year_logs.matched > 0
       block:
 
         - name: Create HTML directory for last year

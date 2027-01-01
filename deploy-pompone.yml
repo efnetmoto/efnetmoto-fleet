@@ -58,6 +58,8 @@
       vars:
         bot_dir: "bots/Pompone"
 
+    # Must fire after the bot's midnight log rollover (see
+    # rotate-pompone-pisg.yml), which closes the archive year's final log.
     - name: Create annual stats rotation cron job
       ansible.builtin.cron:
         name: "Annual stats rotation"
@@ -66,8 +68,8 @@
           /usr/bin/env ansible-playbook
           {{ playbook_dir }}/rotate-pompone-pisg.yml
           >> {{ playbook_dir }}/bots/Pompone/logs/stats_rotation.log 2>&1
-        minute: "30"
-        hour: "0"
+        minute: "0"
+        hour: "9"
         day: "1"
         month: "1"
       when: pisg_enabled | default(false)
